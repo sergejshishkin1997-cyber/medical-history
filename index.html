@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Истории">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#2b7cff">
+<title>История болезни</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,"Segoe UI",Roboto,sans-serif;background:#f4f6f9;
+  margin:0;padding:16px;color:#222;padding-bottom:110px;-webkit-text-size-adjust:100%}
+.c{max-width:720px;margin:0 auto;background:#fff;padding:20px;border-radius:12px;
+  box-shadow:0 2px 12px rgba(0,0,0,.06)}
+h1{margin-top:0;font-size:22px}
+.hint{color:#666;font-size:13px;margin-bottom:18px}
+.f{margin-bottom:14px}
+label{display:block;font-weight:600;margin-bottom:6px;font-size:14px}
+label small{color:#888;font-weight:400}
+input,textarea,select{width:100%;padding:12px;border:1px solid #cfd6e0;
+  border-radius:10px;font-size:16px;font-family:inherit;-webkit-appearance:none;
+  appearance:none;background:#fff}
+input:focus,textarea:focus,select:focus{outline:none;border-color:#2b7cff;
+  box-shadow:0 0 0 3px rgba(43,124,255,.12)}
+textarea{resize:vertical;min-height:70px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:500px){.g{grid-template-columns:1fr}}
+.bar{position:fixed;left:0;right:0;bottom:0;
+  padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+  background:rgba(255,255,255,.95);backdrop-filter:blur(10px);
+  border-top:1px solid #eee;display:flex;gap:10px}
+.bar button{flex:1;background:#2b7cff;color:#fff;border:none;padding:14px;
+  font-size:16px;font-weight:600;border-radius:10px;cursor:pointer}
+.bar button:active{background:#1a66e0}
+.bar button:disabled{opacity:.6}
+.bar button.sec{background:#e9eef5;color:#2b7cff}
+.status{position:fixed;top:16px;left:50%;transform:translateX(-50%);
+  background:#2b7cff;color:#fff;padding:8px 16px;border-radius:20px;
+  font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:100}
+.status.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="status" id="status"></div>
+<div class="c">
+<h1>🩺 История болезни</h1>
+<p class="hint">Поля можно оставить пустыми — в документе будет «не указано».</p>
+
+<div class="f"><label>Дата травмы <small>(ДД.ММ.ГГГГ)</small></label>
+<input id="injury_date" placeholder="12.05.2026" inputmode="numeric"></div>
+
+<div class="f"><label>Анамнез заболевания</label>
+<textarea id="anamnesis_morbi" rows="4" placeholder="Обстоятельства, развитие"></textarea></div>
+
+<div class="f"><label>Хронические заболевания</label>
+<textarea id="chronic" rows="2"></textarea></div>
+
+<div class="f"><label>Перенесённые операции</label>
+<textarea id="operations" rows="2" placeholder="2019 — аппендэктомия"></textarea></div>
+
+<div class="g">
+<div class="f"><label>Вес и рост</label>
+<input id="weight_height" placeholder="72 кг, 178 см"></div>
+<div class="f"><label>Аллергии</label>
+<input id="allergies" placeholder="Пенициллин"></div>
+</div>
+
+<div class="f"><label>Инвалидность</label>
+<select id="disability">
+<option value="">— не указано —</option>
+<option>Нет</option><option>I группа</option>
+<option>II группа</option><option>III группа</option>
+<option>Ребёнок-инвалид</option>
+</select></div>
+
+<div class="f"><label>Место работы и должность</label>
+<input id="workplace" placeholder="промышленное предприятие, слесарь"></div>
+
+<div class="g">
+<div class="f"><label>Беременностей / родов</label>
+<input id="pregnancies" placeholder="2/1"></div>
+<div class="f"><label>Служба в армии</label>
+<input id="military" placeholder="1985–1987, ВДВ"></div>
+</div>
+</div>
+
+<div class="bar">
+<button class="sec" id="clear">Очистить</button>
+<button id="submit">📄 Скачать Word</button>
+</div>
+
+<script>
+const F=['injury_date','anamnesis_morbi','chronic','operations',
+  'weight_height','allergies','disability','workplace','pregnancies','military'];
+const val=id=>document.getElementById(id).value.trim();
+const showStatus=t=>{const s=document.getElementById('status');
+  s.textContent=t;s.classList.add('show');
+  setTimeout(()=>s.classList.remove('show'),2000)};
+
+function save(){const d={};F.forEach(f=>d[f]=val(f));
+  localStorage.setItem('draft',JSON.stringify(d))}
+function load(){try{const d=JSON.parse(localStorage.getItem('draft')||'{}');
+  F.forEach(f=>{if(d[f])document.getElementById(f).value=d[f]})}catch(e){}}
+document.getElementById('clear').onclick=()=>{
+  if(!confirm('Очистить все поля?'))return;
+  F.forEach(f=>document.getElementById(f).value='');
+  localStorage.removeItem('draft')};
+
+/* --- Встроенный генератор DOCX (без внешних библиотек) --- */
+const crcTable=(()=>{const t=new Uint32Array(256);
+  for(let i=0;i<256;i++){let c=i;
+    for(let k=0;k<8;k++)c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1);
+    t[i]=c>>>0;}return t;})();
+function crc32(bytes){let c=0xffffffff;
+  for(let i=0;i<bytes.length;i++)c=crcTable[(c^bytes[i])&0xff]^(c>>>8);
+  return (c^0xffffffff)>>>0;}
+
+function makeZip(files){
+  const enc=new TextEncoder(),chunks=[],central=[];
+  let offset=0;
+  const now=new Date();
+  const dosTime=((now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1))&0xffff;
+  const dosDate=(((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate())&0xffff;
+
+  for(const [name,content] of files){
+    const nameBytes=enc.encode(name);
+    const dataBytes=enc.encode(content);
+    const crc=crc32(dataBytes);
+
+    const lh=new Uint8Array(30+nameBytes.length);
+    const lv=new DataView(lh.buffer);
+    lv.setUint32(0,0x04034b50,true);
+    lv.setUint16(4,20,true);
+    lv.setUint16(6,0x0800,true);
+    lv.setUint16(8,0,true);
+    lv.setUint16(10,dosTime,true);
+    lv.setUint16(12,dosDate,true);
+    lv.setUint32(14,crc,true);
+    lv.setUint32(18,dataBytes.length,true);
+    lv.setUint32(22,dataBytes.length,true);
+    lv.setUint16(26,nameBytes.length,true);
+    lv.setUint16(28,0,true);
+    lh.set(nameBytes,30);
+    chunks.push(lh,dataBytes);
+
+    const ch=new Uint8Array(46+nameBytes.length);
+    const cv=new DataView(ch.buffer);
+    cv.setUint32(0,0x02014b50,true);
+    cv.setUint16(4,20,true);
+    cv.setUint16(6,20,true);
+    cv.setUint16(8,0x0800,true);
+    cv.setUint16(10,0,true);
+    cv.setUint16(12,dosTime,true);
+    cv.setUint16(14,dosDate,true);
+    cv.setUint32(16,crc,true);
+    cv.setUint32(20,dataBytes.length,true);
+    cv.setUint32(24,dataBytes.length,true);
+    cv.setUint16(28,nameBytes.length,true);
+    cv.setUint16(30,0,true);
+    cv.setUint16(32,0,true);
+    cv.setUint16(34,0,true);
+    cv.setUint16(36,0,true);
+    cv.setUint32(38,0,true);
+    cv.setUint32(42,offset,true);
+    ch.set(nameBytes,46);
+    central.push(ch);
+
+    offset+=lh.length+dataBytes.length;
+  }
+
+  const cdSize=central.reduce((s,c)=>s+c.length,0);
+  const eocd=new Uint8Array(22);
+  const ev=new DataView(eocd.buffer);
+  ev.setUint32(0,0x06054b50,true);
+  ev.setUint16(4,0,true);
+  ev.setUint16(6,0,true);
+  ev.setUint16(8,files.length,true);
+  ev.setUint16(10,files.length,true);
+  ev.setUint32(12,cdSize,true);
+  ev.setUint32(16,offset,true);
+  ev.setUint16(20,0,true);
+
+  return new Blob([...chunks,...central,eocd],{
+    type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+  });
+}
+
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+  .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+
+function xmlRun(text,{bold=false,italic=false,size=22}={}){
+  const props=`<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>${bold?'<w:b/>':''}${italic?'<w:i/>':''}<w:sz w:val="${size}"/><w:szCs w:val="${size}"/></w:rPr>`;
+  const parts=String(text).split('\n').map(l=>`<w:t xml:space="preserve">${esc(l)}</w:t>`);
+  return `<w:r>${props}${parts.join('<w:br/>')}</w:r>`;
+}
+
+function xmlP(text,{bold=false,italic=false,size=22,align=null,before=0,after=0}={}){
+  const pPr=[];
+  if(align)pPr.push(`<w:jc w:val="${align}"/>`);
+  if(before||after)pPr.push(`<w:spacing w:before="${before}" w:after="${after}"/>`);
+  const pPrXml=pPr.length?`<w:pPr>${pPr.join('')}</w:pPr>`:'';
+  return `<w:p>${pPrXml}${xmlRun(text,{bold,italic,size})}</w:p>`;
+}
+
+function buildDocx(){
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  const dateStr=`${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  const injuryDate=val('injury_date')||'____.__.____';
+  const anamText=`Со слов пациента, травма от ${injuryDate}. ${val('anamnesis_morbi')}`.trim();
+
+  const body=[];
+  body.push(xmlP('История болезни',{bold:true,size:36,align:'center'}));
+  body.push(xmlP(`Дата: ${dateStr}`,{italic:true,size:22,align:'right'}));
+  body.push(xmlP('',{size:22,after:200}));
+
+  const add=(t,x)=>{
+    body.push(xmlP(t,{bold:true,size:26,before:240,after:80}));
+    body.push(xmlP(x||'не указано',{size:22}));
+  };
+  add('Анамнез заболевания',anamText);
+  add('Хронические заболевания',val('chronic'));
+  add('Перенесённые операции',val('operations'));
+  add('Антропометрия (вес, рост)',val('weight_height'));
+  add('Аллергии на препараты',val('allergies'));
+  add('Инвалидность',val('disability'));
+  add('Место работы и должность',val('workplace'));
+  add('Акушерский анамнез',val('pregnancies'));
+  add('Служба в армии',val('military'));
+
+  body.push(xmlP('',{size:22,after:400}));
+  body.push(xmlP('Врач: _______________________ / _______________________',{italic:true,size:20}));
+
+  const documentXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`+
+    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">`+
+    `<w:body>${body.join('')}`+
+    `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>`+
+    `<w:pgMar w:top="1134" w:right="850" w:bottom="1134" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/>`+
+    `</w:sectPr></w:body></w:document>`;
+
+  const contentTypes=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`+
+    `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">`+
+    `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>`+
+    `<Default Extension="xml" ContentType="application/xml"/>`+
+    `<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>`+
+    `</Types>`;
+
+  const rels=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`+
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`+
+    `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>`+
+    `</Relationships>`;
+
+  const blob=makeZip([
+    ['[Content_Types].xml',contentTypes],
+    ['_rels/.rels',rels],
+    ['word/document.xml',documentXml]
+  ]);
+
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=`history_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.docx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+document.getElementById('submit').onclick=()=>{
+  const b=document.getElementById('submit');
+  b.disabled=true;b.textContent='⏳ Формирую…';
+  try{buildDocx();showStatus('✅ Готово')}
+  catch(e){alert('Ошибка: '+e.message)}
+  finally{b.disabled=false;b.textContent='📄 Скачать Word'}
+};
+F.forEach(f=>document.getElementById(f).addEventListener('input',save));
+load();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(console.error);
+  });
+}
+</script>
+</body>
+</html>
